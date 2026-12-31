@@ -246,6 +246,18 @@ nav a[href="#work"]{margin-left:auto}
   .stories h2{font-size:min(9.7vw,54px)}
 }
 @media(max-width:370px){#motion{font-size:11px;bottom:-3px}}
+/* Story 04 only. */
+#pageSteps{display:none;pointer-events:none}
+#chart.launch #pageSteps{display:inline}
+#chart.launch #points,#chart.launch #sparkles circle{display:none}
+#chart.launch #line{opacity:.32}
+#chart.launch{cursor:pointer}
+#chart #pageSteps text{font-size:15px;letter-spacing:.015em}
+#chart #pageSteps .finish{font-size:17px}
+@media(max-width:760px){
+  #chart #pageSteps path{stroke-width:5}
+  #chart #pageSteps .bead{r:8px}
+}
 </style>
 </head>
 <body>
@@ -312,6 +324,9 @@ nav a[href="#work"]{margin-left:auto}
 <g opacity=".2"><circle cx="219" cy="139" r="86"/><circle cx="219" cy="139" r="108"/><circle cx="219" cy="139" r="130" stroke-dasharray="1 5"/></g>
 <g id="sparkles" fill="currentColor" stroke="none"><path class="star" d="M65 43l2 9 9 2-9 2-2 9-2-9-9-2 9-2z"/><path class="star" d="M360 202l1.5 7 7 1.5-7 1.5-1.5 7-1.5-7-7-1.5 7-1.5z"/><circle cx="105" cy="223" r="2"/><circle cx="394" cy="85" r="2"/><circle cx="333" cy="61" r="1.5"/></g>
 <path id="line" d="M10 139H430" stroke-width="1.7" stroke="url(#trail)"/>
+<g id="pageSteps" stroke="none">
+<path id="pageTrace" stroke="url(#trail)" stroke-width="2.3" stroke-linecap="round"/>
+</g>
 <g id="points" fill="#291b39" stroke-width="1.5"></g>
 <g id="marker" transform="translate(220 139)" stroke="none"><circle class="echo" r="25" fill="none"/><circle r="30" fill="#ffbd7724"/><circle r="18" fill="url(#orb)"/></g>
 <text id="result" x="220" y="300" stroke="none">9 → 5 WEEKS</text>
@@ -396,9 +411,9 @@ const dots=Array.from({length:9},()=>{
   return dot
 })
 // Illustrative paths follow the selected story. The metrics also appear as real text.
-const paths=[u=>0,u=>43*sin(u*PI*2)+17*sin(u*PI*4)-22*u,u=>-72*u+8*sin(7*u),u=>45-98*cos(PI*u/2)]
+const paths=[u=>0,u=>43*sin(u*PI*2)+17*sin(u*PI*4)-22*u,u=>-72*u+8*sin(7*u),u=>{const t=(u+1)/2;return 88-182*(.24*t+.76*t*t)+1.1*sin(12*PI*t)}]
 const chart=one('#chart'),echo=one('.echo'),stars=all('#sparkles .star')
-const perch=[0,-.25,.75,.5]
+const perch=[0,-.25,.75,1]
 let frame=0,last=0,dx=0,dy=0,x=0,y=0,height=header.offsetHeight
 let active=0,weights=[1,0,0,0],position=0,velocity=0,graphDirty=true
 let lastPluck=0,impulses=[],pointer=null,entry=true
@@ -406,6 +421,55 @@ const play=(el,frames,timing)=>{
   if(reduce.matches||!el.animate)return
   el.getAnimations().forEach(animation=>animation.cancel())
   el.animate(frames,timing)
+}
+// Six page-count milestones, not dates or measured publication rates.
+const steps=one('#pageSteps'),trace=one('#pageTrace')
+function svgPart(parent,name,props){
+  const node=document.createElementNS('http://www.w3.org/2000/svg',name)
+  for(const [k,v] of Object.entries(props))node.setAttribute(k,v)
+  parent.appendChild(node)
+  return node
+}
+const milestones=Array.from({length:6},(_,i)=>{
+  const group=svgPart(steps,'g',{})
+  const halo=svgPart(group,'circle',{r:10,fill:'#ffb15c',opacity:0})
+  const bead=svgPart(group,'circle',{r:5,class:'bead',stroke:'#ffca83','stroke-width':1.4})
+  const label=svgPart(group,'text',{x:i===5?3:7,y:i===5?46:29,class:i===5?'finish':''})
+  label.textContent=i===5?'600+':String((i+1)*100)
+  return {group,halo,bead,label}
+})
+let pageStart=0,pageFrom=0
+const settleMs=370,stepMs=340
+function beginPages(){
+  pageFrom=position
+  pageStart=performance.now()
+  pointer=null;impulses=[];velocity=0
+  graphDirty=true;request()
+}
+function pageFrame(now,still,point){
+  const elapsed=still?3000:max(0,now-pageStart)
+  const intro=clamp(elapsed/settleMs)
+  const tick=max(0,(elapsed-settleMs)/stepMs)
+  const progress=min(6,tick-.30*sin(2*PI*tick)/(2*PI))
+  position=intro<1?mix(pageFrom,-1,intro*intro*(3-2*intro)):-1+progress/3
+  velocity=0
+  const count=Math.floor(progress*24)
+  const trail=Array.from({length:count+1},(_,k)=>point(k/72-1).join(','))
+  if(intro===1)trail.push(point(position).join(','))
+  trace.setAttribute('d','M'+trail.join('L'))
+  milestones.forEach(({group,halo,bead,label},i)=>{
+    const age=(tick-i-1)*stepMs
+    const pulse=clamp(age/470)
+    const lit=age>=0
+    group.setAttribute('transform','translate('+point((i+1)/3-1).join(' ')+')')
+    group.setAttribute('opacity',intro)
+    bead.setAttribute('fill',lit?'#ffce84':'#2e203d')
+    bead.setAttribute('opacity',lit?1:.63)
+    halo.setAttribute('r',lit?10+14*pulse:10)
+    halo.setAttribute('opacity',lit?.11+.58*(1-pulse)**2:0)
+    label.setAttribute('opacity',lit?.54+.46*clamp(age/140):0)
+  })
+  if(tick<7.45)graphDirty=true
 }
 function shine(){
   play(echo,[{opacity:.8,transform:'scale(.75)'},{opacity:0,transform:'scale(2.15)'}],
@@ -438,6 +502,7 @@ function paint(now){
   // A damped spring travels along the changing line. Small substeps keep the response
   // consistent on slow frames and preserve momentum when a new story is selected.
   const target=perch[active]
+  if(active!==3){
   if(still){position=target;velocity=0;impulses=[]}
   for(let ms=dt;ms>0;ms-=6){
     const t=min(ms,6)*.001
@@ -446,6 +511,7 @@ function paint(now){
   }
   if(Math.abs(position-target)+Math.abs(velocity)>.001)graphDirty=true
   else{position=target;velocity=0}
+  }
   impulses=impulses.filter(p=>now-p.start<1050)
   if(impulses.length)graphDirty=true
   // A short wave travels in both directions from the pointer and dies out at the ends.
@@ -455,13 +521,14 @@ function paint(now){
       const distance=Math.abs(u-p.u),time=(now-p.start)*.001-distance*.21
       if(time>=0)value+=p.force*sin(time*17)*Math.exp(-time*5.6-distance*3.1)
     }
-    return [220+u*202,value]
+    return active===3?[207+u*189,value]:[220+u*202,value]
   }
   curve.setAttribute('d','M'+Array.from({length:145},(_,i)=>point(i/72-1).join(',')).join('L'))
   dots.forEach((dot,i)=>{
     const [a,b]=point(i/4-1)
     dot.setAttribute('cx',a);dot.setAttribute('cy',b)
   })
+  if(active===3)pageFrame(now,still,point)
   marker.setAttribute('transform','translate('+point(position).join(' ')+')')
   if(graphDirty)request()
 }
@@ -474,10 +541,11 @@ function pluck(u,force){
 }
 function touchLine(e){
   if(reduce.matches)return
+  if(active===3&&e.type==='pointerdown'){beginPages();shine();return}
   const matrix=chart.getScreenCTM()
   if(!matrix)return
   const local=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
-  const u=2*clamp((local.x-18)/404)-1
+  const u=2*clamp((local.x-18)/(active===3?378:404))-1
   const d=local.y-baseline(u),now=performance.now()
   const hit=e.type==='pointerdown'
   if(hit||(pointer&&now-lastPluck>170&&(
@@ -495,6 +563,7 @@ chart.addEventListener('pointerleave',()=>{pointer=null})
 const observer=new IntersectionObserver(entries=>{
   if(entries.some(e=>e.isIntersecting)&&entry){
     entry=false;observer.disconnect()
+    if(active===3){beginPages();return}
     if(!reduce.matches){
       position=-.87;velocity=0;graphDirty=true;request()
       shine()
@@ -505,7 +574,9 @@ observer.observe(chart)
 cases.forEach((item,i)=>item.addEventListener('toggle',()=>{
   if(!item.open)return
   cases.forEach(other=>{if(other!==item)other.open=false})
+  if(i===3)beginPages()
   if(active!==i){
+    chart.classList.toggle('launch',i===3)
     active=i;caption.textContent=labels[i]
     play(caption,[{opacity:0},{opacity:1}],{duration:360,easing:'ease-out'})
     graphDirty=true;request();shine()
@@ -549,6 +620,7 @@ addEventListener('scroll',request,{passive:true})
 new ResizeObserver(()=>{height=header.offsetHeight;request()}).observe(header)
 function setMotion(disabled){
   reduce.matches=disabled
+  if(active===3)beginPages()
   if(disabled){
     document.getAnimations().forEach(a=>a.cancel())
     dx=dy=0;inside=false;pointer=null
